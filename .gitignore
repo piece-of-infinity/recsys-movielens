@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data — не комитим, скачиваются скриптом
+data/*
+!data/.gitkeep
+
+# Сохранённые модели и артефакты
+*.pkl
+*.pt
+*.pth
+*.npz
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
