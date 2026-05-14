@@ -13,7 +13,7 @@ End-to-end рекомендательная система на открытом
 
 ## Стек
 
-`Python 3.10` · `pandas` · `numpy` · `scikit-learn` · `implicit` (ALS) · `lightfm` · `torch` · `matplotlib` / `seaborn` · `tqdm`
+`Python 3.10` · `pandas` · `numpy` · `scikit-learn` · `implicit` (ALS + BPR) · `torch` · `matplotlib` / `seaborn` · `tqdm`
 
 ## Структура
 
@@ -61,7 +61,7 @@ jupyter notebook notebooks/01_eda.ipynb
 |---|---|---|---|---|
 | Popularity baseline | _в работе_ | _в работе_ | _в работе_ | < 1 сек |
 | ALS (`implicit`) | _в работе_ | _в работе_ | _в работе_ | _в работе_ |
-| LightFM (warp) | _в работе_ | _в работе_ | _в работе_ | _в работе_ |
+| BPR (`implicit`) | _в работе_ | _в работе_ | _в работе_ | _в работе_ |
 | Two-Tower (PyTorch) | _в работе_ | _в работе_ | _в работе_ | _в работе_ |
 
 ## Roadmap
@@ -69,7 +69,7 @@ jupyter notebook notebooks/01_eda.ipynb
 - [ ] `01_eda.ipynb` — распределение оценок, активность пользователей, top-жанры, sparsity матрицы.
 - [ ] `02_baseline_popularity.ipynb` — простой бейзлайн «top-N самых популярных», метрики Recall@10 / NDCG@10.
 - [ ] `03_als_implicit.ipynb` — ALS (Alternating Least Squares) через `implicit`, подбор `factors` / `regularization`.
-- [ ] `04_lightfm.ipynb` — LightFM с loss=`warp`, side-information по жанрам.
+- [ ] `04_bpr_implicit.ipynb` — BPR (Bayesian Personalized Ranking) через `implicit`, сравнение с ALS на тех же фичах.
 - [ ] `05_two_tower_torch.ipynb` — двухбашенная сетка (user-tower / item-tower), in-batch negatives, обучение на GPU (Colab / Kaggle).
 - [ ] Сравнительный отчёт в README с графиками (`images/metrics.png`).
 - [ ] (опционально) FastAPI-эндпоинт `/recommend?user_id=...` для демонстрации.
