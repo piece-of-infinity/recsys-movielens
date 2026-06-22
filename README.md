@@ -1,41 +1,74 @@
-# RecSys on MovieLens — baselines, ALS, LightFM, Two-Tower (PyTorch)
+# RecSys on MovieLens-1M
 
-End-to-end рекомендательная система на открытом датасете MovieLens (100K и 1M).
-Сравниваются несколько подходов — от popularity-baseline до neural two-tower на PyTorch.
+End-to-end рекомендательная система на открытом датасете **MovieLens-1M**: сравнение трёх классов алгоритмов (popularity baseline, ALS, BPR) в одной рамке с time-based split и кастомными ranking-метриками.
 
-> Pet-проект под стажировку Data Scientist (e-commerce / маркетплейс).
+> Pet-проект под позиции Data Scientist / Data Analyst (e-commerce, маркетплейс, fintech).
 > Автор: Алёна Фадеева ([@piece-of-infinity](https://github.com/piece-of-infinity))
 
-## Зачем
+---
 
-В e-commerce и маркетплейсах рекомендации — один из главных способов оживить выручку.
-Цель проекта — пройти весь путь от EDA до модели с обучением на GPU и оценкой по time-based split, а не «случайному» split, как часто делают в учебных кейсах.
+## Задача
+
+Для каждого пользователя предсказать **топ-10 фильмов**, которые он бы оценил высоко. Классическая постановка top-N recommendation на implicit feedback.
+
+## Данные
+
+[MovieLens-1M](https://files.grouplens.org/datasets/movielens/ml-1m.zip) - 1 000 209 оценок, 6 040 пользователей, 3 706 фильмов (1995-2003). Открытый датасет от GroupLens. Скачивается автоматически.
+
+## Pipeline
+
+1. **Загрузка**: автоматическое скачивание ml-1m.zip + распаковка, ре-индексация user_id / item_id в непрерывные.
+2. **Time-based split** (80/20 по `timestamp`): train содержит все взаимодействия до квантили q=0.8, test - после. Тест ограничен пользователями, у которых есть хотя бы одно train-взаимодействие. Это ближе к продакшен-сценарию, чем случайный split (нет утечки из будущего).
+3. **Модели** обучаются на одной и той же CSR-матрице (6040 × 3706, ~800k nnz):
+   - **Popularity baseline**: топ-N самых популярных по числу оценок в train.
+   - **ALS** (`implicit.als.AlternatingLeastSquares`, factors=64, regularization=0.1, iterations=20).
+   - **BPR** (`implicit.bpr.BayesianPersonalizedRanking`, factors=64, learning_rate=0.05, regularization=0.01, iterations=100).
+4. **Метрики**: `Recall@10`, `NDCG@10`, `MAP@10` - реализованы вручную, без библиотечной чёрной коробки, чтобы понимать формулу.
+5. **Результаты**: `metrics.csv` + `images/metrics.png`.
 
 ## Стек
 
-`Python 3.10` · `pandas` · `numpy` · `scikit-learn` · `implicit` (ALS + BPR) · `torch` · `matplotlib` / `seaborn` · `tqdm`
+`Python 3.10` · `pandas` · `numpy` · `scipy` (CSR matrix) · `implicit` (ALS + BPR) · `matplotlib`
 
-## Структура
+## Результаты
+
+Time-based split (q=0.8), train = 800 168 interactions, test = 104 539 interactions. Топ-N выдача с фильтрацией уже просмотренного.
+
+| Модель | Recall@10 | NDCG@10 | MAP@10 | Время обучения |
+|---|---:|---:|---:|---:|
+| Popularity | 0.0177 | 0.1213 | 0.2086 | 0.04 s |
+| **ALS** | **0.0421** | **0.2571** | **0.3739** | 4.03 s |
+| BPR | 0.0273 | 0.1508 | 0.2449 | 18.4 s |
+
+![Ranking metrics at k=10](images/metrics.png)
+
+### Наблюдения
+
+- **ALS чисто доминирует** по всем трём метрикам: NDCG@10 в 2.1× выше popularity, MAP@10 в 1.8×, Recall@10 в 2.4×.
+- **BPR в этом прогоне отстал от ALS** - неожиданно для классического сравнения, где BPR обычно даёт +5-10% к ALS. В логе обучения видно, что `skipped ≈ 25%` тренировочных шагов: BPR не нашёл достаточно негативных примеров для значимой части позитивных взаимодействий. Это знак, что **дефолтные гиперпараметры субоптимальны для ml-1m**: стоит пробовать больше итераций (200-300), большее `learning_rate` или другую стратегию sampling. Это естественное продолжение проекта.
+- **Popularity не разваливается полностью** - NDCG@10 = 0.12 показывает, что популярные фильмы в test-периоде действительно популярны. Но Recall@10 = 1.8% означает, что персональные рекомендации в принципе нужны.
+- **Latency vs качество**: ALS обучается за 4 секунды и даёт лучшие метрики - явный winner. BPR в 4.5× медленнее и хуже, popularity - мгновенно но слабо.
+
+### Что показывает этот проект
+
+- Чтение и обработка датасета на 1M+ взаимодействий.
+- **Time-based split** (а не случайный) - то, что отличает продакшен-style от учебного.
+- Ranking-метрики (Recall@k, NDCG@k, MAP@k) **реализованы руками**, без `evaluation` API: понимаю формулу discounted gain, learn-to-rank precision и т.п.
+- Сравнение трёх классов алгоритмов в одной CV-рамке.
+- Аналитическое обсуждение результатов, в том числе **неудобной правды про BPR** - честный разбор, а не подгонка под красивые цифры.
+
+## Структура репозитория
 
 ```
 recsys-movielens/
-├── README.md                  # ты здесь
+├── README.md
 ├── requirements.txt
-├── .gitignore
-├── data/                      # сырые/обработанные данные (в git не комитим)
-├── notebooks/
-│   ├── 01_eda.ipynb           # EDA: распределения, активность, sparsity
-│   ├── 02_baseline_popularity.ipynb
-│   ├── 03_als_implicit.ipynb
-│   ├── 04_lightfm.ipynb
-│   └── 05_two_tower_torch.ipynb
-├── src/
-│   ├── __init__.py
-│   ├── data.py                # загрузка MovieLens, time-based split
-│   └── metrics.py             # Recall@k, NDCG@k, MAP@k
 ├── scripts/
-│   └── download_data.py       # скачать ml-100k / ml-1m в data/
-└── images/                    # графики и метрики для README
+│   └── run_benchmark.py        # end-to-end: download → split → 3 модели → метрики → plot
+├── data/                       # MovieLens-1M скачивается сюда (gitignored)
+├── images/
+│   └── metrics.png             # сравнительный bar chart
+└── metrics.csv                 # таблица метрик
 ```
 
 ## Quickstart
@@ -43,49 +76,24 @@ recsys-movielens/
 ```bash
 git clone https://github.com/piece-of-infinity/recsys-movielens.git
 cd recsys-movielens
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-
-# скачиваем датасет (≈5 МБ для 100K, ≈25 МБ для 1M)
-python scripts/download_data.py --variant 100k
-
-# открываем jupyter
-jupyter notebook notebooks/01_eda.ipynb
+python3 -m venv .venv && source .venv/bin/activate
+pip install pandas numpy scipy implicit matplotlib tabulate
+python scripts/run_benchmark.py
 ```
 
-## Метрики (заполняется по мере)
-
-Сравнение подходов на MovieLens-1M, time-based split (последние 20% взаимодействий — тест).
-
-| Модель | Recall@10 | NDCG@10 | MAP@10 | Время обучения |
-|---|---|---|---|---|
-| Popularity baseline | _в работе_ | _в работе_ | _в работе_ | < 1 сек |
-| ALS (`implicit`) | _в работе_ | _в работе_ | _в работе_ | _в работе_ |
-| BPR (`implicit`) | _в работе_ | _в работе_ | _в работе_ | _в работе_ |
-| Two-Tower (PyTorch) | _в работе_ | _в работе_ | _в работе_ | _в работе_ |
+Время прогона: 25-30 секунд на Mac M-серии, ~1 минута на Intel. MovieLens-1M скачивается автоматически в `data/`.
 
 ## Roadmap
 
-- [ ] `01_eda.ipynb` — распределение оценок, активность пользователей, top-жанры, sparsity матрицы.
-- [ ] `02_baseline_popularity.ipynb` — простой бейзлайн «top-N самых популярных», метрики Recall@10 / NDCG@10.
-- [ ] `03_als_implicit.ipynb` — ALS (Alternating Least Squares) через `implicit`, подбор `factors` / `regularization`.
-- [ ] `04_bpr_implicit.ipynb` — BPR (Bayesian Personalized Ranking) через `implicit`, сравнение с ALS на тех же фичах.
-- [ ] `05_two_tower_torch.ipynb` — двухбашенная сетка (user-tower / item-tower), in-batch negatives, обучение на GPU (Colab / Kaggle).
-- [ ] Сравнительный отчёт в README с графиками (`images/metrics.png`).
-- [ ] (опционально) FastAPI-эндпоинт `/recommend?user_id=...` для демонстрации.
-
-## Метрики и time-based split — почему это важно
-
-Если делать split случайно, утечка из будущего в прошлое раздувает метрики.
-В этом проекте я фиксирую дату-разделитель так, чтобы train содержал все взаимодействия до неё, а test — после. Так оценка ближе к реальному продакшену, где модель видит только историческое поведение.
-
-## Что я отсюда показываю на собесе
-
-- Чтение/обработка большого датасета взаимодействий (1M ratings).
-- Подсчёт ranking-метрик руками (`Recall@k`, `NDCG@k`) — без библиотечной чёрной коробки.
-- Сравнение классики (ALS) и нейросети (Two-Tower) на одних и тех же данных.
-- Time-based split, in-batch negatives — то, что отличает «учебный» recsys от продакшен-style.
+- [x] Time-based split + ranking-метрики из коробки
+- [x] Popularity baseline
+- [x] ALS (`implicit.als`)
+- [x] BPR (`implicit.bpr`)
+- [ ] Тюнинг BPR (больше итераций, sampling strategy) для честного сравнения с ALS
+- [ ] LightFM с фичами по жанрам - гибридная модель
+- [ ] Two-Tower (PyTorch) - нейросетевой baseline с in-batch negatives
+- [ ] FastAPI-эндпоинт `/recommend?user_id=...` - демонстрационный сервис
 
 ## Лицензия
 
-MIT.
+MIT (код). Данные MovieLens - под лицензией GroupLens.
